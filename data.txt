@@ -1,0 +1,661 @@
+// App.css
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.app-container {
+  display: flex;
+  height: 100vh;
+  background-color: #0f0f0f;
+  color: #ffffff;
+  font-family: sans-serif;
+  overflow: hidden;
+}
+
+/* Sidebar Styling */
+.sidebar {
+  width: 320px; /* Slightly wider to accommodate the dual dropdowns comfortably */
+  display: flex;
+  flex-direction: column;
+  background-color: #181818;
+  border-right: 1px solid #333;
+  transition: width 0.3s ease;
+}
+
+.sidebar.hidden {
+  display: none;
+}
+
+.sidebar-header {
+  padding: 20px;
+  border-bottom: 1px solid #333;
+  font-weight: bold;
+  font-size: 1.2rem;
+  letter-spacing: 1px;
+}
+
+/* Form Inputs */
+.search-input,
+.category-select {
+  width: 100%;
+  padding: 8px;
+  border-radius: 4px;
+  border: 1px solid #444;
+  background-color: #222;
+  color: white;
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.search-input:focus,
+.category-select:focus {
+  border-color: #007bff;
+}
+
+/* The New Apply Button */
+.apply-btn {
+  background-color: #007bff;
+  color: white;
+  border: none;
+  padding: 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+  margin-top: 5px;
+  transition: background-color 0.2s;
+}
+
+.apply-btn:hover {
+  background-color: #0056b3;
+}
+
+/* Channel List */
+.channel-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.channel-item {
+  padding: 12px 15px;
+  cursor: pointer;
+  border-bottom: 1px solid #222;
+  transition: background-color 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.channel-item:hover {
+  background-color: #2a2a2a;
+}
+
+.channel-item.active {
+  background-color: #333;
+  border-left: 4px solid #007bff;
+}
+
+/* Main Content Styling */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  position: relative;
+}
+
+.video-wrapper {
+  flex: 1;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.channel-info {
+  padding: 20px 0 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.theater-btn {
+  background: #333;
+  color: white;
+  border: 1px solid #444;
+  padding: 10px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.theater-btn:hover {
+  background: #444;
+}
+
+
+// App.jsx
+// App.jsx
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Virtuoso } from "react-virtuoso";
+import VideoPlayer from "./VideoPlayer";
+import Filters from "./Filters";
+import "./App.css";
+
+// Helper to convert "us" to "United States", etc.
+const getCountryName = (code) => {
+  if (!code || code === "Unknown") return "Unknown";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(
+      code.toUpperCase(),
+    );
+  } catch (e) {
+    return code.toUpperCase();
+  }
+};
+
+export default function App() {
+  const [allChannels, setAllChannels] = useState([]);
+  const [currentChannel, setCurrentChannel] = useState(null);
+  const [appliedFilters, setAppliedFilters] = useState({
+    search: "",
+    category: "",
+    country: "",
+    language: "",
+    nsfw: false,
+  });
+
+  const [isTheaterMode, setIsTheaterMode] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // --- 1. Data Fetching (Restored feeds for Language support) ---
+  useEffect(() => {
+    async function fetchIptvData() {
+      try {
+        const [channelsRes, streamsRes, feedsRes] = await Promise.all([
+          fetch("https://iptv-org.github.io/api/channels.json"),
+          fetch("https://iptv-org.github.io/api/streams.json"),
+          fetch("https://iptv-org.github.io/api/feeds.json"),
+        ]);
+
+        const channelsData = await channelsRes.json();
+        const streamsData = await streamsRes.json();
+        const feedsData = await feedsRes.json();
+
+        const channelMap = {};
+        channelsData.forEach((c) => {
+          channelMap[c.id] = c;
+        });
+
+        const feedMap = {};
+        const mainFeedByChannel = {};
+        feedsData.forEach((f) => {
+          if (f.id) feedMap[f.id] = f;
+          if (f.channel && f.is_main) mainFeedByChannel[f.channel] = f;
+          else if (f.channel && !mainFeedByChannel[f.channel])
+            mainFeedByChannel[f.channel] = f;
+        });
+
+        const seenChannels = new Set();
+        const combined = streamsData
+          .filter(
+            (stream) =>
+              stream.url && stream.channel && !seenChannels.has(stream.channel),
+          )
+          .map((stream) => {
+            seenChannels.add(stream.channel);
+            const channelInfo = channelMap[stream.channel] || {};
+
+            // Link stream to the correct language feed
+            let feedInfo =
+              stream.feed && feedMap[stream.feed]
+                ? feedMap[stream.feed]
+                : mainFeedByChannel[stream.channel] || {};
+
+            const countryCode = channelInfo.country || "Unknown";
+            const langs = feedInfo.languages || channelInfo.languages || [];
+
+            return {
+              id: stream.channel,
+              name: channelInfo.name || stream.channel,
+              url: stream.url,
+              category: channelInfo.categories?.[0] || "Uncategorized",
+              countryCode: countryCode,
+              countryName: getCountryName(countryCode),
+              languages: langs.length > 0 ? langs : ["Unknown"],
+              isNsfw: !!channelInfo.is_nsfw,
+            };
+          });
+
+        setAllChannels(combined);
+
+        // Auto-select first channel on load
+        if (combined.length > 0) {
+          const firstSafe = combined.find((c) => !c.isNsfw) || combined[0];
+          setCurrentChannel(firstSafe);
+        }
+      } catch (error) {
+        console.error("Failed to fetch IPTV data:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    fetchIptvData();
+  }, []);
+
+  // --- 2. Filter Logic (Memoized to prevent unnecessary re-runs) ---
+  const filteredChannels = useMemo(() => {
+    return allChannels.filter((channel) => {
+      const matchesSearch = channel.name
+        .toLowerCase()
+        .includes(appliedFilters.search.toLowerCase());
+      const matchesCategory = appliedFilters.category
+        ? channel.category === appliedFilters.category
+        : true;
+      const matchesCountry = appliedFilters.country
+        ? channel.countryCode === appliedFilters.country
+        : true;
+      const matchesLanguage = appliedFilters.language
+        ? channel.languages.includes(appliedFilters.language)
+        : true;
+      const matchesNsfw = channel.isNsfw === appliedFilters.nsfw;
+
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesCountry &&
+        matchesLanguage &&
+        matchesNsfw
+      );
+    });
+  }, [allChannels, appliedFilters]);
+
+  // --- 3. Dropdown Options Generation ---
+  const uniqueCategories = useMemo(() => {
+    return Array.from(
+      new Set(
+        allChannels.map((c) => c.category).filter((c) => c !== "Uncategorized"),
+      ),
+    ).sort();
+  }, [allChannels]);
+
+  const uniqueCountries = useMemo(() => {
+    const codeMap = new Map();
+    allChannels.forEach((c) => {
+      if (c.countryCode !== "Unknown")
+        codeMap.set(c.countryCode, c.countryName);
+    });
+    return Array.from(codeMap.entries()).sort((a, b) =>
+      a[1].localeCompare(b[1]),
+    );
+  }, [allChannels]);
+
+  const uniqueLanguages = useMemo(() => {
+    const langSet = new Set();
+    allChannels.forEach((c) => {
+      c.languages.forEach((l) => {
+        if (l !== "Unknown") langSet.add(l);
+      });
+    });
+    return Array.from(langSet).sort();
+  }, [allChannels]);
+
+  // --- 4. Event Handlers (useCallback keeps references stable) ---
+  const handleApplyFilters = useCallback((newFilters) => {
+    setAppliedFilters(newFilters);
+  }, []);
+
+  const handleStreamError = useCallback(
+    (failedUrl) => {
+      // Only skip if the error came from the CURRENTLY playing channel
+      setTimeout(() => {
+        setCurrentChannel((prev) => {
+          if (prev?.url !== failedUrl) return prev;
+
+          const currentIndex = filteredChannels.findIndex(
+            (c) => c.url === failedUrl,
+          );
+          if (
+            currentIndex !== -1 &&
+            currentIndex + 1 < filteredChannels.length
+          ) {
+            return filteredChannels[currentIndex + 1];
+          }
+          return prev;
+        });
+      }, 2000);
+    },
+    [filteredChannels],
+  );
+
+  return (
+    <div className="app-container">
+      {/* Sidebar Section */}
+      <div className={`sidebar ${isTheaterMode ? "hidden" : ""}`}>
+        <div className="sidebar-header">
+          📺 Personal TV
+          <span style={{ fontSize: "0.7rem", display: "block", opacity: 0.6 }}>
+            {filteredChannels.length} Channels Found
+          </span>
+        </div>
+
+        {/* Isolated Filter Component */}
+        <Filters
+          uniqueCategories={uniqueCategories}
+          uniqueCountries={uniqueCountries}
+          uniqueLanguages={uniqueLanguages}
+          onApply={handleApplyFilters}
+        />
+
+        <div className="channel-list">
+          {isLoading ? (
+            <div style={{ padding: "20px" }}>Loading Database...</div>
+          ) : (
+            <Virtuoso
+              style={{ height: "100%" }}
+              data={filteredChannels}
+              computeItemKey={(index, channel) => channel.url} // <-- Fix applied here
+              itemContent={(index, channel) => (
+                <div
+                  className={`channel-item ${currentChannel?.url === channel.url ? "active" : ""}`}
+                  onClick={() => setCurrentChannel(channel)}
+                >
+                  <div style={{ display: "flex", flexDirection: "column" }}>
+                    <span>{channel.name}</span>
+                    <span style={{ fontSize: "0.7rem", color: "#888" }}>
+                      {channel.countryName} • {channel.category}
+                    </span>
+                  </div>
+                </div>
+              )}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Video Content Section */}
+      <div className="main-content">
+        <div className="video-wrapper">
+          {currentChannel ? (
+            <VideoPlayer
+              streamUrl={currentChannel.url}
+              onError={handleStreamError}
+            />
+          ) : (
+            <div className="no-video">Select a channel to start watching</div>
+          )}
+        </div>
+
+        <div className="channel-info">
+          <div>
+            <h2>
+              {currentChannel ? currentChannel.name : "No channel selected"}
+            </h2>
+            <p style={{ color: "#aaa", margin: "5px 0 0 0" }}>
+              {currentChannel
+                ? `${currentChannel.category} • ${currentChannel.countryName} • ${currentChannel.languages.join(", ").toUpperCase()}`
+                : ""}
+            </p>
+          </div>
+          <button
+            className="theater-btn"
+            onClick={() => setIsTheaterMode(!isTheaterMode)}
+          >
+            {isTheaterMode ? "Exit Theater Mode" : "Theater Mode"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+// Filters.jsx
+import React, { useState } from "react";
+
+// We wrap this in React.memo so it doesn't re-render unless its specific props change
+const Filters = React.memo(
+  ({ uniqueCategories, uniqueCountries, uniqueLanguages, onApply }) => {
+    const [draft, setDraft] = useState({
+      search: "",
+      category: "",
+      country: "",
+      language: "",
+      nsfw: false,
+    });
+
+    const handleChange = (field, value) => {
+      setDraft((prev) => ({ ...prev, [field]: value }));
+    };
+
+    return (
+      <div
+        className="filter-section"
+        style={{
+          padding: "15px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "8px",
+          borderBottom: "1px solid #333",
+        }}
+      >
+        <input
+          type="text"
+          placeholder="Search channels..."
+          value={draft.search}
+          onChange={(e) => handleChange("search", e.target.value)}
+          className="search-input"
+        />
+
+        <div style={{ display: "flex", gap: "8px" }}>
+          <select
+            value={draft.category}
+            onChange={(e) => handleChange("category", e.target.value)}
+            className="category-select"
+            style={{ flex: 1 }}
+          >
+            <option value="">All Categories</option>
+            {uniqueCategories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={draft.country}
+            onChange={(e) => handleChange("country", e.target.value)}
+            className="category-select"
+            style={{ flex: 1 }}
+          >
+            <option value="">All Countries</option>
+            {uniqueCountries.map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            gap: "8px",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <select
+            value={draft.language}
+            onChange={(e) => handleChange("language", e.target.value)}
+            className="category-select"
+            style={{ flex: 1 }}
+          >
+            <option value="">All Languages</option>
+            {uniqueLanguages.map((code) => (
+              <option key={code} value={code}>
+                {code.toUpperCase()}
+              </option>
+            ))}
+          </select>
+
+          <label
+            style={{
+              fontSize: "0.9rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              cursor: "pointer",
+              userSelect: "none",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={draft.nsfw}
+              onChange={(e) => handleChange("nsfw", e.target.checked)}
+            />
+            18+
+          </label>
+        </div>
+
+        <button className="apply-btn" onClick={() => onApply(draft)}>
+          Apply Filters
+        </button>
+      </div>
+    );
+  },
+);
+
+export default Filters;
+
+
+// VideoPlayer.jsx
+import React, { useEffect, useRef, useState, memo } from "react";
+import Hls from "hls.js";
+
+const VideoPlayer = memo(({ streamUrl, onError }) => {
+  const videoRef = useRef(null);
+  const [errorStatus, setErrorStatus] = useState(null);
+
+  // 1. Store the latest onError function in a ref
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !streamUrl) return;
+
+    setErrorStatus(null);
+    let hls;
+
+    // Helper to trigger the current error callback
+    const handleError = () => {
+      setErrorStatus("error");
+      if (onErrorRef.current) onErrorRef.current(streamUrl);
+    };
+
+    if (Hls.isSupported()) {
+      hls = new Hls();
+      hls.loadSource(streamUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {});
+      });
+
+      hls.on(Hls.Events.ERROR, (event, data) => {
+        if (data.fatal) {
+          hls.destroy();
+          handleError();
+        }
+      });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = streamUrl;
+      video.addEventListener("loadedmetadata", () =>
+        video.play().catch(() => {}),
+      );
+      video.addEventListener("error", handleError);
+    }
+
+    // 2. Unify the cleanup function properly
+    return () => {
+      if (hls) {
+        hls.destroy();
+      }
+      video.removeEventListener("error", handleError);
+    };
+  }, [streamUrl]); // 3. Removed onError from dependencies
+
+  if (errorStatus === "error") {
+    return (
+      <div
+        className="video-error-placeholder"
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100%",
+          background: "#111",
+        }}
+      >
+        <h3>⚠️ Stream Unavailable</h3>
+        <p>Auto-skipping...</p>
+      </div>
+    );
+  }
+
+  return (
+    <video
+      ref={videoRef}
+      controls
+      autoPlay
+      muted
+      style={{ width: "100%", height: "100%" }}
+    />
+  );
+});
+
+export default VideoPlayer;
+
+
+// index.css
+/* Remove display: flex and place-items: center from body */
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #0f0f0f; /* Match your app background */
+}
+
+/* Add this to ensure the React root takes full size */
+#root {
+  width: 100%;
+  height: 100vh;
+}
+
+
+// main.jsx
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.jsx'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+
