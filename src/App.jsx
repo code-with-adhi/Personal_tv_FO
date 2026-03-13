@@ -39,10 +39,7 @@ export default function App() {
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
-
   const [userSelectedFeedIndex, setUserSelectedFeedIndex] = useState(0);
-
-  // Removed the slow useEffect reset, we now handle it synchronously below
 
   useEffect(() => {
     async function fetchIptvData() {
@@ -74,9 +71,8 @@ export default function App() {
         const streamsByChannel = {};
         streamsData.forEach((stream) => {
           if (stream.url && stream.channel) {
-            if (!streamsByChannel[stream.channel]) {
+            if (!streamsByChannel[stream.channel])
               streamsByChannel[stream.channel] = [];
-            }
             let feedInfo =
               stream.feed && feedMap[stream.feed]
                 ? feedMap[stream.feed]
@@ -102,7 +98,6 @@ export default function App() {
           const channelInfo = channelMap[channelId] || {};
           const streams = streamsByChannel[channelId];
           const countryCode = channelInfo.country || "Unknown";
-
           const allLangs = new Set();
           streams.forEach((s) => s.languages.forEach((l) => allLangs.add(l)));
 
@@ -124,13 +119,11 @@ export default function App() {
           setCurrentChannel(firstSafe);
         }
       } catch (error) {
-        console.error("Failed to fetch IPTV data:", error);
         setFetchError(true);
       } finally {
         setIsLoading(false);
       }
     }
-
     fetchIptvData();
   }, []);
 
@@ -187,7 +180,6 @@ export default function App() {
       a[1].localeCompare(b[1]),
     );
   }, [allChannels]);
-
   const uniqueLanguages = useMemo(() => {
     const codeMap = new Map();
     allChannels.forEach((c) => {
@@ -207,11 +199,8 @@ export default function App() {
   const streamUrlsToPlay = useMemo(() => {
     if (!currentChannel) return [];
     const streams = currentChannel.sortedStreams || currentChannel.streams;
-
-    // FIX: Bulletproof bounds check. If the index is higher than the available streams, force it to 0.
     const safeIndex =
       userSelectedFeedIndex < streams.length ? userSelectedFeedIndex : 0;
-
     return [
       streams[safeIndex].url,
       ...streams.filter((_, idx) => idx !== safeIndex).map((s) => s.url),
@@ -220,12 +209,11 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {/* Sidebar Area */}
       <div className={`sidebar ${isTheaterMode ? "hidden" : ""}`}>
         <div className="sidebar-header">
           📺 Personal TV
-          <span style={{ fontSize: "0.7rem", display: "block", opacity: 0.6 }}>
-            {filteredChannels.length} Channels Found
-          </span>
+          <span className="channel-count">{filteredChannels.length} Found</span>
         </div>
 
         <Filters
@@ -237,16 +225,34 @@ export default function App() {
 
         <div className="channel-list">
           {isLoading ? (
-            <div style={{ padding: "20px" }}>Loading Database...</div>
+            <div
+              style={{
+                padding: "20px",
+                textAlign: "center",
+                color: "var(--text-muted)",
+              }}
+            >
+              Loading Channels...
+            </div>
           ) : fetchError ? (
-            <div style={{ padding: "20px", color: "#ff4d4d" }}>
-              Failed to load channel database.
+            <div
+              style={{
+                padding: "20px",
+                color: "var(--danger)",
+                textAlign: "center",
+              }}
+            >
+              Database Error.
             </div>
           ) : filteredChannels.length === 0 ? (
             <div
-              style={{ padding: "20px", color: "#aaa", textAlign: "center" }}
+              style={{
+                padding: "20px",
+                color: "var(--text-muted)",
+                textAlign: "center",
+              }}
             >
-              No channels found matching these filters.
+              No channels found.
             </div>
           ) : (
             <Virtuoso
@@ -257,17 +263,14 @@ export default function App() {
                 <div
                   className={`channel-item ${currentChannel?.id === channel.id ? "active" : ""}`}
                   onClick={() => {
-                    // FIX: Synchronously reset the feed index the exact moment a new channel is clicked
                     setCurrentChannel(channel);
                     setUserSelectedFeedIndex(0);
                   }}
                 >
-                  <div style={{ display: "flex", flexDirection: "column" }}>
-                    <span>{channel.name}</span>
-                    <span style={{ fontSize: "0.7rem", color: "#888" }}>
-                      {channel.countryName} • {channel.category}
-                    </span>
-                  </div>
+                  <span className="channel-name">{channel.name}</span>
+                  <span className="channel-meta">
+                    {channel.countryName} • {channel.category}
+                  </span>
                 </div>
               )}
             />
@@ -275,6 +278,7 @@ export default function App() {
         </div>
       </div>
 
+      {/* Main Player Area */}
       <div className="main-content">
         <div className="video-wrapper">
           {currentChannel ? (
@@ -285,21 +289,21 @@ export default function App() {
         </div>
 
         <div className="channel-info">
-          <div style={{ flex: 1 }}>
+          <div>
             <h2>
               {currentChannel ? currentChannel.name : "No channel selected"}
             </h2>
-            <p style={{ color: "#aaa", margin: "5px 0 0 0" }}>
+            <p className="channel-info-meta">
               {currentChannel
                 ? `${currentChannel.category} • ${currentChannel.countryName} • ${currentChannel.languages.map(getLanguageName).join(", ").toUpperCase()}`
                 : ""}
             </p>
           </div>
 
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <div className="controls-group">
             {currentChannel && currentChannel.streams.length > 1 && (
               <select
-                // Using safeIndex visually here as well to prevent the dropdown from looking broken
+                className="feed-select"
                 value={
                   userSelectedFeedIndex < currentChannel.streams.length
                     ? userSelectedFeedIndex
@@ -308,15 +312,6 @@ export default function App() {
                 onChange={(e) =>
                   setUserSelectedFeedIndex(Number(e.target.value))
                 }
-                style={{
-                  background: "#222",
-                  color: "white",
-                  border: "1px solid #444",
-                  padding: "8px",
-                  borderRadius: "4px",
-                  outline: "none",
-                  cursor: "pointer",
-                }}
               >
                 {(currentChannel.sortedStreams || currentChannel.streams).map(
                   (stream, idx) => (

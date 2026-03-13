@@ -1,26 +1,64 @@
+/* --- CSS Variables for Global Theming --- */
+:root {
+  --bg-base: #0b0f19;
+  --bg-surface: #111827;
+  --bg-surface-hover: #1f2937;
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --text-main: #f9fafb;
+  --text-muted: #9ca3af;
+  --border-color: #374151;
+  --danger: #ef4444;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
+body {
+  background-color: var(--bg-base);
+  color: var(--text-main);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
+  overflow: hidden; /* Prevent body scroll, let containers scroll */
+}
+
 .app-container {
   display: flex;
   height: 100vh;
-  background-color: #0f0f0f;
-  color: #ffffff;
-  font-family: sans-serif;
+  width: 100vw;
   overflow: hidden;
 }
 
-/* Sidebar Styling */
+/* --- Custom Scrollbar --- */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* --- Sidebar Styling --- */
 .sidebar {
-  width: 320px; /* Slightly wider to accommodate the dual dropdowns comfortably */
+  width: 350px;
   display: flex;
   flex-direction: column;
-  background-color: #181818;
-  border-right: 1px solid #333;
-  transition: width 0.3s ease;
+  background-color: var(--bg-surface);
+  border-right: 1px solid var(--border-color);
+  transition:
+    width 0.3s ease,
+    transform 0.3s ease;
+  z-index: 20;
 }
 
 .sidebar.hidden {
@@ -29,114 +67,318 @@
 
 .sidebar-header {
   padding: 20px;
-  border-bottom: 1px solid #333;
-  font-weight: bold;
-  font-size: 1.2rem;
-  letter-spacing: 1px;
+  border-bottom: 1px solid var(--border-color);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-/* Form Inputs */
+.channel-count {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+
+/* --- Filters Styling --- */
+.filters-form {
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-base);
+}
+
+.filters-row {
+  display: flex;
+  gap: 8px;
+}
+
 .search-input,
 .category-select {
   width: 100%;
-  padding: 8px;
-  border-radius: 4px;
-  border: 1px solid #444;
-  background-color: #222;
-  color: white;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
   font-size: 0.85rem;
   outline: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .search-input:focus,
 .category-select:focus {
-  border-color: #007bff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
-/* The New Apply Button */
 .apply-btn {
-  background-color: #007bff;
+  background-color: var(--primary);
   color: white;
   border: none;
-  padding: 10px;
-  border-radius: 4px;
+  padding: 12px;
+  border-radius: 6px;
   cursor: pointer;
-  font-weight: bold;
-  margin-top: 5px;
+  font-weight: 600;
   transition: background-color 0.2s;
+  width: 100%;
 }
 
 .apply-btn:hover {
-  background-color: #0056b3;
+  background-color: var(--primary-hover);
 }
 
-/* Channel List */
+.nsfw-label {
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* --- Channel List Styling --- */
 .channel-list {
   flex: 1;
   overflow-y: auto;
 }
 
 .channel-item {
-  padding: 12px 15px;
+  padding: 14px 20px;
   cursor: pointer;
-  border-bottom: 1px solid #222;
-  transition: background-color 0.2s;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition:
+    background-color 0.2s ease,
+    padding-left 0.2s ease;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
 }
 
 .channel-item:hover {
-  background-color: #2a2a2a;
+  background-color: var(--bg-surface-hover);
 }
 
 .channel-item.active {
-  background-color: #333;
-  border-left: 4px solid #007bff;
+  background-color: rgba(59, 130, 246, 0.1);
+  border-left: 4px solid var(--primary);
+  padding-left: 16px;
 }
 
-/* Main Content Styling */
+.channel-name {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.channel-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* --- Main Video Content --- */
 .main-content {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 20px;
+  background-color: var(--bg-base);
   position: relative;
 }
 
 .video-wrapper {
   flex: 1;
   background: #000;
-  border-radius: 8px;
-  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
 }
 
-video {
-  width: 100%;
-  height: 100%;
-  outline: none;
+.no-video {
+  color: var(--text-muted);
+  font-size: 1.2rem;
+  font-weight: 500;
 }
 
 .channel-info {
-  padding: 20px 0 0 0;
+  padding: 24px;
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-color);
+}
+
+.channel-info h2 {
+  font-size: 1.5rem;
+  margin-bottom: 8px;
+}
+
+.channel-info-meta {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.controls-group {
+  display: flex;
+  gap: 12px;
   align-items: center;
 }
 
-.theater-btn {
-  background: #333;
-  color: white;
-  border: 1px solid #444;
-  padding: 10px 16px;
-  border-radius: 4px;
+.feed-select {
+  background: var(--bg-base);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  padding: 10px 14px;
+  border-radius: 6px;
+  outline: none;
   cursor: pointer;
-  font-weight: bold;
+  font-size: 0.9rem;
+}
+
+.theater-btn {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  padding: 10px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+  white-space: nowrap;
 }
 
 .theater-btn:hover {
-  background: #444;
+  background: var(--primary);
+  color: white;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS (Magic Happens Here) 
+   ========================================= */
+/* =========================================
+   MOBILE RESPONSIVENESS (Ultra-Compact Layout) 
+   ========================================= */
+@media (max-width: 900px) {
+  .app-container {
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* 1. Video and Info rigidly pinned to top */
+  .main-content {
+    order: 1;
+    flex: 0 0 auto;
+    width: 100%;
+    z-index: 50;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  }
+
+  .video-wrapper {
+    height: 30vh;
+    min-height: 220px;
+  }
+
+  /* Ultra-compact channel info to save screen space */
+  .channel-info {
+    padding: 10px 15px;
+    flex-direction: row; /* Keep it side-by-side on mobile */
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* Truncate text if it gets too long so it doesn't wrap to a new line */
+  .channel-info > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .channel-info h2 {
+    font-size: 1.1rem;
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .channel-info-meta {
+    font-size: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .controls-group {
+    width: auto;
+  }
+
+  .feed-select {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+
+  .theater-btn {
+    display: none;
+  }
+
+  /* 2. Sidebar correctly fills the rest of the screen */
+  .sidebar {
+    order: 2;
+    width: 100%;
+    border-right: none;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    /* CRITICAL: min-height: 0 allows the flexbox to shrink instead of overflowing */
+    min-height: 0;
+  }
+
+  /* Compact Sidebar Header */
+  .sidebar-header {
+    padding: 10px 15px;
+    font-size: 1rem;
+  }
+
+  /* Ultra-tight filter layout */
+  .filters-form {
+    padding: 10px 15px;
+    gap: 8px; /* Tighter spacing */
+  }
+
+  .filters-row {
+    gap: 8px;
+  }
+
+  /* Shrink all inputs and buttons */
+  .search-input,
+  .category-select {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+
+  .apply-btn {
+    padding: 10px;
+    font-size: 0.9rem;
+  }
+
+  /* 3. The Channel List takes whatever is left and scrolls */
+  .channel-list {
+    flex: 1 1 auto;
+    min-height: 0; /* Prevents Virtuoso from collapsing */
+    overflow-y: auto;
+  }
+
+  .channel-item {
+    padding: 10px 15px; /* Tighter padding on the list items */
+  }
 }

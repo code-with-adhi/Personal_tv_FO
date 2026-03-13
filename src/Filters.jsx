@@ -26,17 +26,7 @@ const Filters = React.memo(
     };
 
     return (
-      <form
-        onSubmit={handleSubmit}
-        className="filter-section"
-        style={{
-          padding: "15px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "8px",
-          borderBottom: "1px solid #333",
-        }}
-      >
+      <form onSubmit={handleSubmit} className="filters-form">
         <input
           type="text"
           placeholder="Search channels..."
@@ -45,12 +35,11 @@ const Filters = React.memo(
           className="search-input"
         />
 
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div className="filters-row">
           <select
             value={draft.category}
             onChange={(e) => handleChange("category", e.target.value)}
             className="category-select"
-            style={{ flex: 1 }}
           >
             <option value="">All Categories</option>
             {uniqueCategories.map((cat) => (
@@ -64,7 +53,6 @@ const Filters = React.memo(
             value={draft.country}
             onChange={(e) => handleChange("country", e.target.value)}
             className="category-select"
-            style={{ flex: 1 }}
           >
             <option value="">All Countries</option>
             {uniqueCountries.map(([code, name]) => (
@@ -76,12 +64,8 @@ const Filters = React.memo(
         </div>
 
         <div
-          style={{
-            display: "flex",
-            gap: "8px",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
+          className="filters-row"
+          style={{ alignItems: "center", justifyContent: "space-between" }}
         >
           <select
             value={draft.language}
@@ -90,7 +74,6 @@ const Filters = React.memo(
             style={{ flex: 1 }}
           >
             <option value="">All Languages</option>
-            {/* UPDATE: Map through the array of names instead of just codes */}
             {uniqueLanguages.map(([code, name]) => (
               <option key={code} value={code}>
                 {name}
@@ -98,16 +81,7 @@ const Filters = React.memo(
             ))}
           </select>
 
-          <label
-            style={{
-              fontSize: "0.9rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "5px",
-              cursor: "pointer",
-              userSelect: "none",
-            }}
-          >
+          <label className="nsfw-label">
             <input
               type="checkbox"
               checked={draft.nsfw}
