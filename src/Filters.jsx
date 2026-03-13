@@ -13,7 +13,6 @@ const Filters = React.memo(
     const handleChange = (field, value) => {
       setDraft((prev) => {
         const newState = { ...prev, [field]: value };
-        // Prevent the "18+ Trap": Reset category if they check the NSFW box
         if (field === "nsfw" && value === true) {
           newState.category = "";
         }
@@ -21,8 +20,14 @@ const Filters = React.memo(
       });
     };
 
+    const handleSubmit = (e) => {
+      e.preventDefault();
+      onApply(draft);
+    };
+
     return (
-      <div
+      <form
+        onSubmit={handleSubmit}
         className="filter-section"
         style={{
           padding: "15px",
@@ -85,9 +90,10 @@ const Filters = React.memo(
             style={{ flex: 1 }}
           >
             <option value="">All Languages</option>
-            {uniqueLanguages.map((code) => (
+            {/* UPDATE: Map through the array of names instead of just codes */}
+            {uniqueLanguages.map(([code, name]) => (
               <option key={code} value={code}>
-                {code.toUpperCase()}
+                {name}
               </option>
             ))}
           </select>
@@ -111,10 +117,10 @@ const Filters = React.memo(
           </label>
         </div>
 
-        <button className="apply-btn" onClick={() => onApply(draft)}>
+        <button type="submit" className="apply-btn">
           Apply Filters
         </button>
-      </div>
+      </form>
     );
   },
 );

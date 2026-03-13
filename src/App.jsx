@@ -4,6 +4,7 @@ import VideoPlayer from "./VideoPlayer";
 import Filters from "./Filters";
 import "./App.css";
 
+// Helper for Countries
 const getCountryName = (code) => {
   if (!code || code === "Unknown") return "Unknown";
   try {
@@ -11,6 +12,19 @@ const getCountryName = (code) => {
       code.toUpperCase(),
     );
   } catch (e) {
+    return code.toUpperCase();
+  }
+};
+
+// NEW: Bulletproof Helper for Languages
+const getLanguageName = (code) => {
+  if (!code || code === "Unknown") return "Unknown";
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(code);
+    // If the browser doesn't know the translation, it returns the code. We capitalize it as a fallback.
+    return name === code ? code.toUpperCase() : name;
+  } catch (e) {
+    // If the database has a completely malformed code (like "123"), catch the error and fallback
     return code.toUpperCase();
   }
 };
@@ -57,34 +71,36 @@ export default function App() {
             mainFeedByChannel[f.channel] = f;
         });
 
-        const seenChannels = new Set();
-        const combined = streamsData
-          .filter(
-            (stream) =>
-              stream.url && stream.channel && !seenChannels.has(stream.channel),
-          )
-          .map((stream) => {
-            seenChannels.add(stream.channel);
-            const channelInfo = channelMap[stream.channel] || {};
-            let feedInfo =
-              stream.feed && feedMap[stream.feed]
-                ? feedMap[stream.feed]
-                : mainFeedByChannel[stream.channel] || {};
+        const streamsByChannel = {};
+        streamsData.forEach((stream) => {
+          if (stream.url && stream.channel) {
+            if (!streamsByChannel[stream.channel]) {
+              streamsByChannel[stream.channel] = [];
+            }
+            if (!streamsByChannel[stream.channel].includes(stream.url)) {
+              streamsByChannel[stream.channel].push(stream.url);
+            }
+          }
+        });
 
-            const countryCode = channelInfo.country || "Unknown";
-            const langs = feedInfo.languages || channelInfo.languages || [];
+        const combined = Object.keys(streamsByChannel).map((channelId) => {
+          const channelInfo = channelMap[channelId] || {};
+          let feedInfo = mainFeedByChannel[channelId] || {};
 
-            return {
-              id: stream.channel,
-              name: channelInfo.name || stream.channel,
-              url: stream.url,
-              category: channelInfo.categories?.[0] || "Uncategorized",
-              countryCode: countryCode,
-              countryName: getCountryName(countryCode),
-              languages: langs.length > 0 ? langs : ["Unknown"],
-              isNsfw: !!channelInfo.is_nsfw,
-            };
-          });
+          const countryCode = channelInfo.country || "Unknown";
+          const langs = feedInfo.languages || channelInfo.languages || [];
+
+          return {
+            id: channelId,
+            name: channelInfo.name || channelId,
+            urls: streamsByChannel[channelId],
+            category: channelInfo.categories?.[0] || "Uncategorized",
+            countryCode: countryCode,
+            countryName: getCountryName(countryCode),
+            languages: langs.length > 0 ? langs : ["Unknown"],
+            isNsfw: !!channelInfo.is_nsfw,
+          };
+        });
 
         setAllChannels(combined);
         if (combined.length > 0) {
@@ -133,6 +149,7 @@ export default function App() {
       ).sort(),
     [allChannels],
   );
+
   const uniqueCountries = useMemo(() => {
     const codeMap = new Map();
     allChannels.forEach((c) => {
@@ -143,14 +160,18 @@ export default function App() {
       a[1].localeCompare(b[1]),
     );
   }, [allChannels]);
+
+  // UPDATE: Now returns an array of [code, fullName] instead of just codes
   const uniqueLanguages = useMemo(() => {
-    const langSet = new Set();
+    const codeMap = new Map();
     allChannels.forEach((c) => {
       c.languages.forEach((l) => {
-        if (l !== "Unknown") langSet.add(l);
+        if (l !== "Unknown") codeMap.set(l, getLanguageName(l));
       });
     });
-    return Array.from(langSet).sort();
+    return Array.from(codeMap.entries()).sort((a, b) =>
+      a[1].localeCompare(b[1]),
+    );
   }, [allChannels]);
 
   const handleApplyFilters = useCallback((newFilters) => {
@@ -191,10 +212,10 @@ export default function App() {
             <Virtuoso
               style={{ height: "100%" }}
               data={filteredChannels}
-              computeItemKey={(index, channel) => channel.url}
+              computeItemKey={(index, channel) => channel.id}
               itemContent={(index, channel) => (
                 <div
-                  className={`channel-item ${currentChannel?.url === channel.url ? "active" : ""}`}
+                  className={`channel-item ${currentChannel?.id === channel.id ? "active" : ""}`}
                   onClick={() => setCurrentChannel(channel)}
                 >
                   <div style={{ display: "flex", flexDirection: "column" }}>
@@ -213,7 +234,7 @@ export default function App() {
       <div className="main-content">
         <div className="video-wrapper">
           {currentChannel ? (
-            <VideoPlayer streamUrl={currentChannel.url} />
+            <VideoPlayer streamUrls={currentChannel.urls} />
           ) : (
             <div className="no-video">Select a channel to start watching</div>
           )}
@@ -226,7 +247,7 @@ export default function App() {
             </h2>
             <p style={{ color: "#aaa", margin: "5px 0 0 0" }}>
               {currentChannel
-                ? `${currentChannel.category} • ${currentChannel.countryName} • ${currentChannel.languages.join(", ").toUpperCase()}`
+                ? `${currentChannel.category} • ${currentChannel.countryName} • ${currentChannel.languages.map(getLanguageName).join(", ")}`
                 : ""}
             </p>
           </div>
