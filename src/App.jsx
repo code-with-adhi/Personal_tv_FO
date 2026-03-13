@@ -4,7 +4,6 @@ import VideoPlayer from "./VideoPlayer";
 import Filters from "./Filters";
 import "./App.css";
 
-// Helper for Countries
 const getCountryName = (code) => {
   if (!code || code === "Unknown") return "Unknown";
   try {
@@ -16,15 +15,12 @@ const getCountryName = (code) => {
   }
 };
 
-// NEW: Bulletproof Helper for Languages
 const getLanguageName = (code) => {
   if (!code || code === "Unknown") return "Unknown";
   try {
     const name = new Intl.DisplayNames(["en"], { type: "language" }).of(code);
-    // If the browser doesn't know the translation, it returns the code. We capitalize it as a fallback.
     return name === code ? code.toUpperCase() : name;
   } catch (e) {
-    // If the database has a completely malformed code (like "123"), catch the error and fallback
     return code.toUpperCase();
   }
 };
@@ -43,6 +39,10 @@ export default function App() {
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
+
+  const [userSelectedFeedIndex, setUserSelectedFeedIndex] = useState(0);
+
+  // Removed the slow useEffect reset, we now handle it synchronously below
 
   useEffect(() => {
     async function fetchIptvData() {
@@ -77,27 +77,43 @@ export default function App() {
             if (!streamsByChannel[stream.channel]) {
               streamsByChannel[stream.channel] = [];
             }
-            if (!streamsByChannel[stream.channel].includes(stream.url)) {
-              streamsByChannel[stream.channel].push(stream.url);
+            let feedInfo =
+              stream.feed && feedMap[stream.feed]
+                ? feedMap[stream.feed]
+                : mainFeedByChannel[stream.channel] || {};
+            const channelInfo = channelMap[stream.channel] || {};
+            const streamLangs = feedInfo.languages ||
+              channelInfo.languages || ["Unknown"];
+
+            if (
+              !streamsByChannel[stream.channel].find(
+                (s) => s.url === stream.url,
+              )
+            ) {
+              streamsByChannel[stream.channel].push({
+                url: stream.url,
+                languages: streamLangs,
+              });
             }
           }
         });
 
         const combined = Object.keys(streamsByChannel).map((channelId) => {
           const channelInfo = channelMap[channelId] || {};
-          let feedInfo = mainFeedByChannel[channelId] || {};
-
+          const streams = streamsByChannel[channelId];
           const countryCode = channelInfo.country || "Unknown";
-          const langs = feedInfo.languages || channelInfo.languages || [];
+
+          const allLangs = new Set();
+          streams.forEach((s) => s.languages.forEach((l) => allLangs.add(l)));
 
           return {
             id: channelId,
             name: channelInfo.name || channelId,
-            urls: streamsByChannel[channelId],
+            streams: streams,
             category: channelInfo.categories?.[0] || "Uncategorized",
             countryCode: countryCode,
             countryName: getCountryName(countryCode),
-            languages: langs.length > 0 ? langs : ["Unknown"],
+            languages: allLangs.size > 0 ? Array.from(allLangs) : ["Unknown"],
             isNsfw: !!channelInfo.is_nsfw,
           };
         });
@@ -119,23 +135,35 @@ export default function App() {
   }, []);
 
   const filteredChannels = useMemo(() => {
-    return allChannels.filter((channel) => {
-      return (
-        channel.name
-          .toLowerCase()
-          .includes(appliedFilters.search.toLowerCase()) &&
-        (appliedFilters.category
-          ? channel.category === appliedFilters.category
-          : true) &&
-        (appliedFilters.country
-          ? channel.countryCode === appliedFilters.country
-          : true) &&
-        (appliedFilters.language
-          ? channel.languages.includes(appliedFilters.language)
-          : true) &&
-        channel.isNsfw === appliedFilters.nsfw
-      );
-    });
+    return allChannels
+      .filter((channel) => {
+        return (
+          channel.name
+            .toLowerCase()
+            .includes(appliedFilters.search.toLowerCase()) &&
+          (appliedFilters.category
+            ? channel.category === appliedFilters.category
+            : true) &&
+          (appliedFilters.country
+            ? channel.countryCode === appliedFilters.country
+            : true) &&
+          (appliedFilters.language
+            ? channel.languages.includes(appliedFilters.language)
+            : true) &&
+          channel.isNsfw === appliedFilters.nsfw
+        );
+      })
+      .map((channel) => {
+        let sortedStreams = [...channel.streams];
+        if (appliedFilters.language) {
+          sortedStreams.sort((a, b) => {
+            const aMatch = a.languages.includes(appliedFilters.language);
+            const bMatch = b.languages.includes(appliedFilters.language);
+            return aMatch === bMatch ? 0 : aMatch ? -1 : 1;
+          });
+        }
+        return { ...channel, sortedStreams };
+      });
   }, [allChannels, appliedFilters]);
 
   const uniqueCategories = useMemo(
@@ -149,7 +177,6 @@ export default function App() {
       ).sort(),
     [allChannels],
   );
-
   const uniqueCountries = useMemo(() => {
     const codeMap = new Map();
     allChannels.forEach((c) => {
@@ -161,7 +188,6 @@ export default function App() {
     );
   }, [allChannels]);
 
-  // UPDATE: Now returns an array of [code, fullName] instead of just codes
   const uniqueLanguages = useMemo(() => {
     const codeMap = new Map();
     allChannels.forEach((c) => {
@@ -177,6 +203,20 @@ export default function App() {
   const handleApplyFilters = useCallback((newFilters) => {
     setAppliedFilters(newFilters);
   }, []);
+
+  const streamUrlsToPlay = useMemo(() => {
+    if (!currentChannel) return [];
+    const streams = currentChannel.sortedStreams || currentChannel.streams;
+
+    // FIX: Bulletproof bounds check. If the index is higher than the available streams, force it to 0.
+    const safeIndex =
+      userSelectedFeedIndex < streams.length ? userSelectedFeedIndex : 0;
+
+    return [
+      streams[safeIndex].url,
+      ...streams.filter((_, idx) => idx !== safeIndex).map((s) => s.url),
+    ];
+  }, [currentChannel, userSelectedFeedIndex]);
 
   return (
     <div className="app-container">
@@ -216,7 +256,11 @@ export default function App() {
               itemContent={(index, channel) => (
                 <div
                   className={`channel-item ${currentChannel?.id === channel.id ? "active" : ""}`}
-                  onClick={() => setCurrentChannel(channel)}
+                  onClick={() => {
+                    // FIX: Synchronously reset the feed index the exact moment a new channel is clicked
+                    setCurrentChannel(channel);
+                    setUserSelectedFeedIndex(0);
+                  }}
                 >
                   <div style={{ display: "flex", flexDirection: "column" }}>
                     <span>{channel.name}</span>
@@ -234,29 +278,64 @@ export default function App() {
       <div className="main-content">
         <div className="video-wrapper">
           {currentChannel ? (
-            <VideoPlayer streamUrls={currentChannel.urls} />
+            <VideoPlayer streamUrls={streamUrlsToPlay} />
           ) : (
             <div className="no-video">Select a channel to start watching</div>
           )}
         </div>
 
         <div className="channel-info">
-          <div>
+          <div style={{ flex: 1 }}>
             <h2>
               {currentChannel ? currentChannel.name : "No channel selected"}
             </h2>
             <p style={{ color: "#aaa", margin: "5px 0 0 0" }}>
               {currentChannel
-                ? `${currentChannel.category} • ${currentChannel.countryName} • ${currentChannel.languages.map(getLanguageName).join(", ")}`
+                ? `${currentChannel.category} • ${currentChannel.countryName} • ${currentChannel.languages.map(getLanguageName).join(", ").toUpperCase()}`
                 : ""}
             </p>
           </div>
-          <button
-            className="theater-btn"
-            onClick={() => setIsTheaterMode(!isTheaterMode)}
-          >
-            {isTheaterMode ? "Exit Theater Mode" : "Theater Mode"}
-          </button>
+
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+            {currentChannel && currentChannel.streams.length > 1 && (
+              <select
+                // Using safeIndex visually here as well to prevent the dropdown from looking broken
+                value={
+                  userSelectedFeedIndex < currentChannel.streams.length
+                    ? userSelectedFeedIndex
+                    : 0
+                }
+                onChange={(e) =>
+                  setUserSelectedFeedIndex(Number(e.target.value))
+                }
+                style={{
+                  background: "#222",
+                  color: "white",
+                  border: "1px solid #444",
+                  padding: "8px",
+                  borderRadius: "4px",
+                  outline: "none",
+                  cursor: "pointer",
+                }}
+              >
+                {(currentChannel.sortedStreams || currentChannel.streams).map(
+                  (stream, idx) => (
+                    <option key={idx} value={idx}>
+                      Feed {idx + 1} (
+                      {stream.languages.map(getLanguageName).join(", ")})
+                    </option>
+                  ),
+                )}
+              </select>
+            )}
+
+            <button
+              className="theater-btn"
+              onClick={() => setIsTheaterMode(!isTheaterMode)}
+            >
+              {isTheaterMode ? "Exit Theater Mode" : "Theater Mode"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

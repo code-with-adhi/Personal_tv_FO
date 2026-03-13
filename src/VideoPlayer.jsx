@@ -3,18 +3,21 @@ import Hls from "hls.js";
 
 const VideoPlayer = memo(({ streamUrls }) => {
   const videoRef = useRef(null);
+  const hlsRef = useRef(null); // Keep a reference to the HLS instance to change tracks
 
   const [currentUrlIndex, setCurrentUrlIndex] = useState(0);
   const [errorStatus, setErrorStatus] = useState(null);
-
-  // NEW: State to track if we are still testing the stream's health
   const [isTestingStream, setIsTestingStream] = useState(true);
 
-  // Reset the fallback engine completely when a new channel is clicked
+  // NEW: State for Embedded Audio Tracks
+  const [audioTracks, setAudioTracks] = useState([]);
+  const [activeAudioTrack, setActiveAudioTrack] = useState(-1);
+
   useEffect(() => {
     setCurrentUrlIndex(0);
     setErrorStatus(null);
-    setIsTestingStream(true); // Reset the testing state
+    setIsTestingStream(true);
+    setAudioTracks([]); // Reset tracks on channel change
   }, [streamUrls]);
 
   useEffect(() => {
@@ -22,47 +25,47 @@ const VideoPlayer = memo(({ streamUrls }) => {
     const currentUrl = streamUrls && streamUrls[currentUrlIndex];
     if (!video || !currentUrl) return;
 
-    let hls;
     let attachedNativeError = false;
     let audioOnlyCheckTimeout;
 
-    // --- The Fallback Trigger ---
     const handleFallback = () => {
       if (currentUrlIndex + 1 < streamUrls.length) {
-        console.warn(
-          `Stream failed. Falling back to URL ${currentUrlIndex + 2} of ${streamUrls.length}`,
-        );
-        setIsTestingStream(true); // Keep the badge visible while we test the next one
+        setIsTestingStream(true);
         setCurrentUrlIndex((prev) => prev + 1);
       } else {
-        console.error("All available streams for this channel failed.");
         setErrorStatus("error");
-        setIsTestingStream(false); // Hide the badge if we hit a total failure
+        setIsTestingStream(false);
       }
     };
 
-    // --- The Audio-Only Trap Checker ---
     const handlePlaying = () => {
       clearTimeout(audioOnlyCheckTimeout);
-      // Wait 3 seconds after audio starts playing to give the video frame time to decode
       audioOnlyCheckTimeout = setTimeout(() => {
         if (video && video.videoWidth === 0) {
-          console.warn("Audio-Only (Codec) Trap Detected. Forcing fallback...");
           handleFallback();
         } else {
-          // SUCCESS! The video has dimensions. Hide the "Trying backup stream..." badge.
           setIsTestingStream(false);
         }
       }, 3000);
     };
 
-    // --- Standard Playback Logic ---
     if (Hls.isSupported()) {
-      hls = new Hls();
+      const hls = new Hls();
+      hlsRef.current = hls; // Save to ref for the track switcher
+
       hls.loadSource(currentUrl);
       hls.attachMedia(video);
+
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         video.play().catch(() => {});
+
+        // NEW: Check for embedded audio tracks once the stream loads
+        if (hls.audioTracks && hls.audioTracks.length > 1) {
+          setAudioTracks(hls.audioTracks);
+          setActiveAudioTrack(hls.audioTrack); // The currently active track ID
+        } else {
+          setAudioTracks([]);
+        }
       });
 
       hls.on(Hls.Events.ERROR, (event, data) => {
@@ -80,18 +83,25 @@ const VideoPlayer = memo(({ streamUrls }) => {
       attachedNativeError = true;
     }
 
-    // Attach the audio-only trap check
     video.addEventListener("playing", handlePlaying);
 
-    // Cleanup when URL changes or component unmounts
     return () => {
       clearTimeout(audioOnlyCheckTimeout);
-      if (hls) hls.destroy();
+      if (hlsRef.current) hlsRef.current.destroy();
       if (attachedNativeError)
         video.removeEventListener("error", handleFallback);
       video.removeEventListener("playing", handlePlaying);
     };
   }, [streamUrls, currentUrlIndex]);
+
+  // NEW: Handler for changing embedded audio tracks
+  const handleAudioTrackChange = (e) => {
+    const trackId = Number(e.target.value);
+    if (hlsRef.current) {
+      hlsRef.current.audioTrack = trackId; // Tell hls.js to swap the audio
+      setActiveAudioTrack(trackId);
+    }
+  };
 
   return (
     <div
@@ -110,7 +120,32 @@ const VideoPlayer = memo(({ streamUrls }) => {
         style={{ width: "100%", height: "100%", outline: "none" }}
       />
 
-      {/* UPDATE: Only show the badge if currentUrlIndex > 0 AND we are actively testing it */}
+      {/* NEW: Embedded Audio Track Selector (Only shows if >1 track exists) */}
+      {audioTracks.length > 1 && errorStatus !== "error" && (
+        <div style={{ position: "absolute", top: 15, right: 15, zIndex: 10 }}>
+          <select
+            value={activeAudioTrack}
+            onChange={handleAudioTrackChange}
+            style={{
+              background: "rgba(0,0,0,0.8)",
+              color: "white",
+              border: "1px solid #444",
+              padding: "5px",
+              borderRadius: "4px",
+              outline: "none",
+              cursor: "pointer",
+            }}
+          >
+            {audioTracks.map((track) => (
+              <option key={track.id} value={track.id}>
+                Audio: {track.name || track.language || `Track ${track.id + 1}`}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Fallback Badge */}
       {currentUrlIndex > 0 && isTestingStream && errorStatus !== "error" && (
         <div
           style={{
@@ -129,7 +164,7 @@ const VideoPlayer = memo(({ streamUrls }) => {
         </div>
       )}
 
-      {/* Static Error Overlay (Only shows if ALL fallback URLs fail) */}
+      {/* Error Overlay */}
       {errorStatus === "error" && (
         <div
           className="video-error-placeholder"
